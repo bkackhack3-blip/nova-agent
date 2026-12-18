@@ -1,0 +1,64 @@
+name: nova
+on:
+  workflow_dispatch:
+    inputs:
+      pair:
+        description: 'WhatsApp number to pair (digits only, country code first)'
+        required: false
+        default: ''
+      minutes:
+        description: 'Max run minutes'
+        required: false
+        default: '330'
+  schedule:
+    - cron: '7 */6 * * *'
+concurrency:
+  group: nova-agent
+  cancel-in-progress: false
+permissions:
+  contents: write
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: system tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq fonts-noto-core fonts-hosny-amiri poppler-utils unzip ffmpeg
+      - name: install
+        run: npm ci --no-audit --no-fund || npm install --no-audit --no-fund
+      - name: data repo
+        env:
+          DATA_TOKEN: ${{ secrets.DATA_TOKEN }}
+        run: |
+          git clone --depth 1 "https://x-access-token:${DATA_TOKEN}@github.com/${{ github.repository_owner }}/nova-agent-data.git" data
+          cd data
+          git config user.email agent@users.noreply.github.com
+          git config user.name nova-agent
+      - name: run agent
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          OWNER_NUMBER: ${{ secrets.OWNER_NUMBER }}
+          PAIR_NUMBER: ${{ inputs.pair }}
+          RUN_MINUTES: ${{ inputs.minutes || '330' }}
+          DATA_DIR: ${{ github.workspace }}/data
+          WORK_DIR: ${{ github.workspace }}/work
+          MODEL: gemini-3.5-flash-lite
+          FALLBACK_MODEL: gemini-3.1-flash-lite
+        continue-on-error: true
+        run: timeout ${RUN_MINUTES:-330}m node index.js
+      - name: keepalive commit
+        if: always()
+        run: |
+          date -u +%Y-%m-%dT%H:%M:%SZ > .heartbeat || true
+          git config user.email agent@users.noreply.github.com || true
+          git config user.name nova-agent || true
+          git add -f .heartbeat || true
+          git commit -m "heartbeat $(date -u +%F)" || true
+          git push || true
+          exit 0
