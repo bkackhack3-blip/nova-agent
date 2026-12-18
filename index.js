@@ -219,8 +219,16 @@ function startLoops() {
   setInterval(async () => {
     const due = reminders.due();
     for (const r of due) {
+      const body = `⏰ تذكير: ${r.text}`;
       try {
-        await sock.sendMessage(r.chatId, { text: `⏰ تذكير: ${r.text}` });
+        if (String(r.chatId).startsWith('tg:')) {
+          const tg = String(process.env.TELEGRAM_BOT_TOKEN || '').trim();
+          if (!tg) continue;
+          await sendReply(tg, String(r.chatId).slice(3), body, []);
+        } else {
+          if (!sock) continue;
+          await sock.sendMessage(r.chatId, { text: body });
+        }
         reminders.drop(r.id);
       } catch (e) { log('reminder send failed:', e.message); }
     }
@@ -228,7 +236,8 @@ function startLoops() {
 
   setInterval(async () => {
     const active = tasks.active;
-    if (!active || !sock) return;
+    if (!active) return;
+    if (!sock && !String(process.env.TELEGRAM_BOT_TOKEN || '').trim()) return;
     if (Date.now() - lastTaskRun < 180000) return;
     lastTaskRun = Date.now();
     const ctx = { chatId: OWNER_JID, isOwner: true, memory, dataDir: DATA_DIR, workDir: WORK_DIR, outbox: [], reminders, tasks };
