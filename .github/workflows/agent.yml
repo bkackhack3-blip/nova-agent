@@ -50,6 +50,7 @@ jobs:
           WORK_DIR: ${{ github.workspace }}/work
           MODEL: gemini-3.5-flash-lite
           FALLBACK_MODEL: gemini-3.1-flash-lite
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
         continue-on-error: true
         run: timeout ${RUN_MINUTES:-330}m node index.js
       - name: keepalive commit
