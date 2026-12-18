@@ -121,12 +121,16 @@ async function mediaParts(msg) {
   try {
     if (m.imageMessage) {
       const buf = await downloadMediaMessage(msg, 'buffer', {}, ctx);
+      const imgFile = path.join(WORK_DIR, 'in', `img-${Date.now()}.jpg`);
+      fs.writeFileSync(imgFile, buf);
+      parts.lastMedia = imgFile;
       parts.push({ inlineData: { mimeType: m.imageMessage.mimetype || 'image/jpeg', data: buf.toString('base64') } });
     } else if (m.documentMessage) {
       const buf = await downloadMediaMessage(msg, 'buffer', {}, ctx);
       const name = m.documentMessage.fileName || `doc-${Date.now()}`;
       const file = path.join(WORK_DIR, 'in', name.replace(/[/\\]/g, '_'));
       fs.writeFileSync(file, buf);
+      parts.lastMedia = file;
       const { kind, text } = await extractText(file, m.documentMessage.mimetype || '');
       parts.push({ text: `[ملف مرفق: ${name} — نوع ${kind}]\n${text || '(بلا نص)'}` });
     } else if (m.audioMessage) {
@@ -183,7 +187,7 @@ async function handleMessage(msg) {
   log(`message from ${sender} (group=${isGroup}) len=${text.length}`);
   try { await sock.sendPresenceUpdate('composing', jid); } catch {}
 
-  const ctx = { chatId: jid, isOwner, memory, dataDir: DATA_DIR, workDir: WORK_DIR, outbox: [], reminders, tasks };
+  const ctx = { chatId: jid, isOwner, memory, dataDir: DATA_DIR, workDir: WORK_DIR, outbox: [], reminders, tasks, lastMedia: media.lastMedia || null };
   const started = Date.now();
   const { reply, usedModel } = await runAgent({ ctx, userParts: parts, models: ['gemini-3.1-flash-lite', MODEL, FALLBACK_MODEL] });
   log(`answered in ${Date.now() - started}ms with ${usedModel}`);
@@ -292,7 +296,7 @@ async function startTelegramChannel(token) {
     const parts = await partsFromMessage(token, msg, WORK_DIR);
     if (!parts.length) return;
     log(`telegram message from ${userId} chat=${chatId} owner=${isOwner}`);
-    const ctx = { chatId: `tg:${chatId}`, isOwner, memory, dataDir: DATA_DIR, workDir: WORK_DIR, outbox: [], reminders, tasks };
+    const ctx = { chatId: `tg:${chatId}`, isOwner, memory, dataDir: DATA_DIR, workDir: WORK_DIR, outbox: [], reminders, tasks, lastMedia: parts.lastMedia || null };
     const started = Date.now();
     const { reply, usedModel } = await runAgent({ ctx, userParts: parts, models: ['gemini-3.1-flash-lite', MODEL, FALLBACK_MODEL] });
     log(`telegram answered in ${Date.now() - started}ms with ${usedModel}`);
