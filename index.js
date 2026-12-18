@@ -3,7 +3,8 @@ import path from 'node:path';
 import {
   makeWASocket, useMultiFileAuthState, fetchLatestBaileysVersion,
   downloadMediaMessage, DisconnectReason, Browsers,
-} from 'baileys';
+} from '@whiskeysockets/baileys';
+import Pino from 'pino';
 import { Memory } from './lib/memory.js';
 import { makeSyncer } from './lib/sync.js';
 import { Reminders, Tasks } from './lib/tools.js';
@@ -23,7 +24,7 @@ const OWNER_JID = `${OWNER_NUMBER}@s.whatsapp.net`;
 
 ensureDir(DATA_DIR); ensureDir(WORK_DIR); ensureDir(path.join(WORK_DIR, 'in'));
 
-const logger = { level: 'silent', child() { return logger; }, trace() {}, debug() {}, info() {}, warn() {}, error() {}, fatal() {} };
+const logger = Pino({ level: 'silent' });
 const memory = new Memory(DATA_DIR);
 const reminders = new Reminders(path.join(DATA_DIR, 'reminders.json'));
 const tasks = new Tasks(path.join(DATA_DIR, 'tasks.json'));
