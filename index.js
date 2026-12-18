@@ -10,6 +10,7 @@ import { makeSyncer } from './lib/sync.js';
 import { Reminders, Tasks } from './lib/tools.js';
 import { runAgent } from './lib/agent.js';
 import { extractText } from './lib/office.js';
+import { startTelegram, partsFromMessage, sendReply } from './lib/telegram.js';
 import { log, ensureDir } from './lib/util.js';
 
 const DATA_DIR = process.env.DATA_DIR || path.join(process.cwd(), 'data');
@@ -253,10 +254,54 @@ let lastTaskRun = 0;
 process.on('unhandledRejection', (e) => log('unhandledRejection:', e?.message || e));
 process.on('uncaughtException', (e) => log('uncaughtException:', e?.message || e));
 
-log('LINA starting. data =', DATA_DIR, 'owner =', OWNER_NUMBER, 'pair =', PAIR_NUMBER || 'none');
+const TG_TOKEN = String(process.env.TELEGRAM_BOT_TOKEN || '').trim();
+const OWNER_TG_ENV = String(process.env.OWNER_TELEGRAM_ID || '').trim();
+const TG_OWNER_FILE = path.join(DATA_DIR, 'telegram-owner.json');
+
+function tgOwnerId() {
+  try { return String(JSON.parse(fs.readFileSync(TG_OWNER_FILE, 'utf8')).userId || ''); } catch { return OWNER_TG_ENV; }
+}
+function setTgOwner(userId) {
+  try { fs.writeFileSync(TG_OWNER_FILE, JSON.stringify({ userId: String(userId), ts: new Date().toISOString() })); } catch {}
+}
+
+async function startTelegramChannel(token) {
+  const onUpdate = async (msg, chatId, userId) => {
+    const text = (msg.text || '').trim();
+    if (text === '/start') {
+      if (!tgOwnerId()) {
+        setTgOwner(userId);
+        await sendReply(token, chatId, 'مرحبا، أنا لينا، من تطوير Simo Black. تسجلت كالمستعمل ديالي — كتب ليا شنو بغيتي.', []);
+        await syncer.syncOnce('tg-owner');
+        return;
+      }
+      await sendReply(token, chatId, 'مرحبا، أنا لينا، من تطوير Simo Black. كيفاش نعاونك؟', []);
+      return;
+    }
+    const owner = tgOwnerId();
+    const isOwner = !!owner && String(userId) === String(owner);
+    const parts = await partsFromMessage(token, msg, WORK_DIR);
+    if (!parts.length) return;
+    log(`telegram message from ${userId} chat=${chatId} owner=${isOwner}`);
+    const ctx = { chatId: `tg:${chatId}`, isOwner, memory, dataDir: DATA_DIR, workDir: WORK_DIR, outbox: [], reminders, tasks };
+    const started = Date.now();
+    const { reply, usedModel } = await runAgent({ ctx, userParts: parts, models: ['gemini-3.1-flash-lite', MODEL, FALLBACK_MODEL] });
+    log(`telegram answered in ${Date.now() - started}ms with ${usedModel}`);
+    await sendReply(token, chatId, reply || (ctx.outbox.length ? '' : 'صافي.'), ctx.outbox);
+    await syncer.syncOnce('tg-message');
+  };
+  startTelegram({ token, onUpdate }).catch((e) => log('telegram crashed:', e.message));
+}
+
+log('LINA starting. data =', DATA_DIR, 'owner =', OWNER_NUMBER, 'pair =', PAIR_NUMBER || 'none', 'telegram =', TG_TOKEN ? 'on' : 'off');
 syncer.start();
 startLoops();
-connect();
+
+let waRegistered = false;
+try { waRegistered = !!JSON.parse(fs.readFileSync(path.join(DATA_DIR, 'auth', 'creds.json'), 'utf8')).registered; } catch {}
+if (TG_TOKEN) startTelegramChannel(TG_TOKEN);
+if (PAIR_NUMBER || waRegistered) connect();
+else log('whatsapp: skipped (no paired session, no PAIR_NUMBER)');
 
 // stop a pairing-only run that never connected
 if (PAIR_NUMBER) {
