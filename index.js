@@ -65,7 +65,6 @@ async function connect() {
 
 let lastCodeAt = 0;
 async function issuePairingCode(state) {
-  lastCodeAt = Date.now();
   try {
     const code = await sock.requestPairingCode(PAIR_NUMBER);
     console.log(`PAIRING_CODE=${code}`);
@@ -87,7 +86,10 @@ function onUpdate(state) {
     const { connection, lastDisconnect, qr } = u;
     if (qr && !state.creds.registered) {
       if (!PAIR_NUMBER) log('QR received but no PAIR_NUMBER set');
-      else if (Date.now() - lastCodeAt > 45000) await issuePairingCode(state);
+      else if (Date.now() - lastCodeAt > 60000) {
+        lastCodeAt = Date.now();
+        setTimeout(() => { issuePairingCode(state); }, 15000);
+      }
     }
     if (connection === 'open') {
       log('CONNECTED to WhatsApp as', sock?.user?.id);
