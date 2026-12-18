@@ -1,0 +1,18 @@
+{
+  "name": "nova-agent",
+  "version": "1.0.0",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "start": "node index.js",
+    "selftest": "node selftest.js"
+  },
+  "dependencies": {
+    "baileys": "^7.2.4",
+    "docx": "^9.18.0",
+    "exceljs": "^4.4.0",
+    "pdfkit": "^0.21.0",
+    "pptxgenjs": "^4.0.1",
+    "puppeteer-core": "^23.0.0"
+  }
+}
