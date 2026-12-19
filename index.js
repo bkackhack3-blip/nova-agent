@@ -11,7 +11,6 @@ import { Reminders, Tasks } from './lib/tools.js';
 import { runAgent } from './lib/agent.js';
 import { extractText } from './lib/office.js';
 import { startTelegram, partsFromMessage, sendReply } from './lib/telegram.js';
-import { pollDeviceToken, saveToken, whoami } from './lib/github.js';
 import { log, ensureDir } from './lib/util.js';
 
 const DATA_DIR = process.env.DATA_DIR || path.join(process.cwd(), 'data');
@@ -259,36 +258,6 @@ function startLoops() {
       await syncer.syncOnce('task-step');
     } catch (e) { log('task step error:', e.message); }
   }, 60000);
-
-  setInterval(async () => {
-    const p = path.join(DATA_DIR, 'state', 'github-pending.json');
-    if (!fs.existsSync(p)) return;
-    let pend;
-    try { pend = JSON.parse(fs.readFileSync(p, 'utf8')); } catch { return; }
-    if (!pend?.device_code) return;
-    if (Date.now() > (pend.expires_at || 0)) { fs.rmSync(p, { force: true }); return; }
-    if (Date.now() - (pend.last_poll || 0) < (pend.interval || 5) * 1000) return;
-    pend.last_poll = Date.now();
-    try { fs.writeFileSync(p, JSON.stringify(pend)); } catch {}
-    try {
-      const r = await pollDeviceToken(pend.device_code);
-      if (r.access_token) {
-        let login = null;
-        try { login = (await whoami(r.access_token)).login; } catch {}
-        saveToken(DATA_DIR, { token: r.access_token, scope: r.scope, token_type: r.token_type, login, ts: new Date().toISOString() });
-        fs.rmSync(p, { force: true });
-        await syncer.syncOnce('github-linked');
-        const msg = `✅ GitHub تربط${login ? ' بحساب ' + login : ''}. دابا نقدر نخدم على الrepos ديالك.`;
-        const tg = String(process.env.TELEGRAM_BOT_TOKEN || '').trim();
-        if (String(pend.chatId).startsWith('tg:') && tg) await sendReply(tg, String(pend.chatId).slice(3), msg, []);
-        else if (sock) await sock.sendMessage(pend.chatId, { text: msg });
-        log('github linked:', login);
-      } else if (r.error && r.error !== 'authorization_pending' && r.error !== 'slow_down') {
-        fs.rmSync(p, { force: true });
-        log('github device flow ended:', r.error);
-      }
-    } catch (e) { log('github poll error:', e.message); }
-  }, 8000);
 
   setInterval(() => log('alive', Math.round((Date.now() - startedAt) / 60000) + 'min'), 600000);
 }
